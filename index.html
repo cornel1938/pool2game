@@ -34,6 +34,12 @@
             user-select: none;
             display: block;
         }
+        #game { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; }
+        #c { width:min(calc(99vw - 116px), calc((100dvh - 4px)*.536)); }
+        #english { width:106px; flex:none; text-align:center; font-size:12px; }
+        #spin { width:100px; height:100px; margin:6px auto; cursor:crosshair; }
+        #english button { font-size:12px; }
+        @media(max-width:360px) { #game {gap:3px} #english {width:80px} #spin {width:76px;height:76px} #c {width:min(calc(99vw - 83px),calc((100dvh - 4px)*.536))} }
         p {
             margin: 0;
             font-size: 12px;
@@ -47,7 +53,8 @@
         <b id="level">Level 1</b>
         <button id="reset">Restart</button>
     </header>
-    <canvas id="c" width="536" height="1000" aria-label="Pool table"></canvas>
+    <div id="game"><canvas id="c" width="536" height="1000" aria-label="Pool table"></canvas>
+    <aside id="english"><b>English</b><div>Follow</div><canvas id="spin" width="120" height="120" aria-label="Select cue tip contact point"></canvas><div>Draw</div><p id="spinLabel">Center</p><button id="centerSpin">Center</button></aside></div>
     <p id="hint" hidden>Slide to aim. Pull the cue back and release.</p>
     <script>
         // Table dimensions and game state
@@ -72,6 +79,42 @@
         let drag = null;
         let aim = { x: 1, y: 0 };
         let advance = 0;
+        let selected = {x:0,y:0};
+        let roll = {x:0,y:0}, sideSpin = 0;
+        const spinCanvas = document.querySelector('#spin');
+        const sg = spinCanvas.getContext('2d');
+        function drawSpin() {
+            sg.clearRect(0,0,120,120);
+            const gr=sg.createRadialGradient(43,38,3,60,60,56);
+            gr.addColorStop(0,'#fff'); gr.addColorStop(1,'#aaa');
+            sg.fillStyle=gr; sg.beginPath(); sg.arc(60,60,56,0,Math.PI*2); sg.fill();
+            sg.strokeStyle='#888'; sg.setLineDash([3,3]); sg.beginPath();
+            sg.moveTo(8,60);sg.lineTo(112,60);sg.moveTo(60,8);sg.lineTo(60,112);sg.stroke();
+            sg.setLineDash([]); sg.strokeStyle='#888'; sg.beginPath();sg.arc(60,60,40,0,Math.PI*2);sg.stroke();
+            sg.fillStyle='#b52222';sg.beginPath();sg.arc(60+selected.x*56,60-selected.y*56,5,0,Math.PI*2);sg.fill();
+            const labels=[];
+            if(Math.abs(selected.y)>.04) labels.push(selected.y>0?'Follow':'Draw');
+            if(Math.abs(selected.x)>.04) labels.push(selected.x>0?'Right':'Left');
+            document.querySelector('#spinLabel').textContent=labels.join(' + ')||'Center';
+        }
+        function selectSpin(e) {
+            if(!stopped()||drag)return;
+            const r=spinCanvas.getBoundingClientRect();
+            let x=((e.clientX-r.left)/r.width*120-60)/56;
+            let y=(60-(e.clientY-r.top)/r.height*120)/56;
+            const scale=Math.max(1,Math.hypot(x,y)/.7);
+            selected={x:x/scale,y:y/scale};drawSpin();
+        }
+        spinCanvas.onpointerdown=e=>{e.preventDefault();spinCanvas.setPointerCapture(e.pointerId);selectSpin(e);};
+        spinCanvas.onpointermove=e=>{if(spinCanvas.hasPointerCapture(e.pointerId))selectSpin(e);};
+        document.querySelector('#centerSpin').onclick=()=>{selected={x:0,y:0};drawSpin();};
+        function cushionSpin(b,nx,ny) {
+            if(b!==cue)return;
+            const kick=sideSpin*.20;
+            b.vx+=-ny*kick;b.vy+=nx*kick;
+            sideSpin*=.65;
+            roll.x*=.65;roll.y*=.65;
+        }
 
         // Create and reset balls
         function ball(x, y, n) {
@@ -80,10 +123,11 @@
 
         function reset() {
             drag = null;
+            roll={x:0,y:0};sideSpin=0;selected={x:0,y:0};drawSpin();
             advance = 0;
             aim = { x: 1, y: 0 };
             cue = ball(270, 268, 0);
-            balls = [cue, ball(700, 268, 3)];
+            balls = [cue, ball(700, 268, 3), ball(790, 310, 2), ball(850, 210, 1)];
         }
 
         function stopped() {
@@ -102,6 +146,7 @@
 
         // Ball movement, friction, pockets and cushion rebounds
         function step() {
+            roll.x*=.999;roll.y*=.999;sideSpin*=.998;
             for (let b of balls) {
                 if (!b.live) continue;
                 b.x += b.vx;
@@ -119,18 +164,22 @@
                 if (b.x < L + R) {
                     b.x = L + R;
                     b.vx = Math.abs(b.vx) * .87;
+                    cushionSpin(b,1,0);
                 }
                 if (b.x > L + W - R) {
                     b.x = L + W - R;
                     b.vx = -Math.abs(b.vx) * .87;
+                    cushionSpin(b,-1,0);
                 }
                 if (b.y < T + R) {
                     b.y = T + R;
                     b.vy = Math.abs(b.vy) * .87;
+                    cushionSpin(b,0,1);
                 }
                 if (b.y > T + H - R) {
                     b.y = T + H - R;
                     b.vy = -Math.abs(b.vy) * .87;
+                    cushionSpin(b,0,-1);
                 }
             }
             // Ball-to-ball collisions
@@ -157,6 +206,12 @@
                             a.vy -= v * ny;
                             b.vx += v * nx;
                             b.vy += v * ny;
+                            // Approximate cloth-driven follow/draw after contact.
+                            if(a===cue || b===cue) {
+                                const strength=Math.min(1,v/3);
+                                cue.vx+=roll.x*strength;cue.vy+=roll.y*strength;
+                                roll.x*=.25;roll.y*=.25;
+                            }
                         }
                     }
                 }
@@ -240,6 +295,7 @@
             g.lineWidth = 2;
             g.strokeStyle = 'rgba(255,255,255,.65)';
             let len = 1000;
+            let target = null;
             for (let b of balls) {
                 if (b === cue || !b.live) continue;
                 let dx = b.x - cue.x;
@@ -247,13 +303,15 @@
                 let along = dx * aim.x + dy * aim.y;
                 let side = dx * aim.y - dy * aim.x;
                 if (along > 0 && Math.abs(side) < 2 * R) {
-                    len = Math.min(len, along - Math.sqrt(4 * R * R - side * side));
+                    const hit = Math.max(0, along - Math.sqrt(4 * R * R - side * side));
+                    if (hit < len) { len = hit; target = b; }
                 }
             }
             let tx = aim.x > 0 ? (L + W - R - cue.x) / aim.x :
                 aim.x < 0 ? (L + R - cue.x) / aim.x : Infinity;
             let ty = aim.y > 0 ? (T + H - R - cue.y) / aim.y :
                 aim.y < 0 ? (T + R - cue.y) / aim.y : Infinity;
+            if (Math.min(tx, ty) < len) target = null;
             len = Math.min(len, tx, ty);
             g.beginPath();
             g.moveTo(15, 0);
@@ -274,6 +332,27 @@
             g.closePath();
             g.fill();
             g.restore();
+            // Predict the object ball direction from the exact contact normal.
+            if (target) {
+                const dx = target.x - (cue.x + len * aim.x);
+                const dy = target.y - (cue.y + len * aim.y);
+                const mag = Math.hypot(dx, dy);
+                if (mag > 0) {
+                    const nx = dx / mag, ny = dy / mag;
+                    // Short direction indicator, scaled with the table.
+                    const guide = 144;
+                    g.save();
+                    g.strokeStyle = 'rgba(255,255,255,.85)';
+                    g.lineWidth = 2;
+                    g.lineCap = 'round';
+                    g.setLineDash([2, 10]);
+                    g.beginPath();
+                    g.moveTo(target.x + nx * (R + 3), target.y + ny * (R + 3));
+                    g.lineTo(target.x + nx * (R + 3 + guide), target.y + ny * (R + 3 + guide));
+                    g.stroke();
+                    g.restore();
+                }
+            }
         }
 
         // Animation loop
@@ -300,13 +379,43 @@
             };
         }
 
+        // Relative angular movement prevents jumping when fine aiming ends.
+        function pointerAngle(p, direction) {
+            const dx = p.x - cue.x, dy = p.y - cue.y;
+            return Math.hypot(dx, dy) > R + 4
+                ? Math.atan2(direction * dy, direction * dx) : null;
+        }
+
+        function aimedAtBall(angle) {
+            const ax = Math.cos(angle), ay = Math.sin(angle);
+            const tx = ax > 0 ? (L + W - R - cue.x) / ax :
+                ax < 0 ? (L + R - cue.x) / ax : Infinity;
+            const ty = ay > 0 ? (T + H - R - cue.y) / ay :
+                ay < 0 ? (T + R - cue.y) / ay : Infinity;
+            return balls.some(b => {
+                if (b === cue || !b.live) return false;
+                const dx = b.x - cue.x, dy = b.y - cue.y;
+                const along = dx * ax + dy * ay;
+                const side = dx * ay - dy * ax;
+                return along > 0 && Math.abs(side) < 2 * R &&
+                    along - Math.sqrt(4 * R * R - side * side) <= Math.min(tx, ty);
+            });
+        }
+
         function setAim(p, direction = 1) {
-            let dx = p.x - cue.x;
-            let dy = p.y - cue.y;
-            let d = Math.hypot(dx, dy);
-            if (d > R + 4) {
-                aim = { x: direction * dx / d, y: direction * dy / d };
+            const angle = pointerAngle(p, direction);
+            if (angle === null) { drag.lastAngle = null; return; }
+            if (drag.lastAngle === null) { drag.lastAngle = angle; return; }
+            const delta = Math.atan2(Math.sin(angle - drag.lastAngle), Math.cos(angle - drag.lastAngle));
+            drag.lastAngle = angle;
+            let current = Math.atan2(aim.y, aim.x);
+            // Small steps detect entry into the fine-aim zone even on fast drags.
+            const count = Math.max(1, Math.ceil(Math.abs(delta) / .002));
+            const increment = delta / count;
+            for (let i = 0; i < count; i++) {
+                current += increment * (aimedAtBall(current) ? .1 : 1);
             }
+            aim = { x: Math.cos(current), y: Math.sin(current) };
         }
 
         function cueHit(p) {
@@ -331,9 +440,13 @@
                 power: 0,
                 ax: aim.x,
                 ay: aim.y,
-                direction: stick ? -1 : 1
+                direction: stick ? -1 : 1,
+                lastAngle: pointerAngle(p, stick ? -1 : 1)
             };
-            if (!stick) setAim(p);
+            if (!stick && !aimedAtBall(Math.atan2(aim.y, aim.x))) {
+                const angle = drag.lastAngle;
+                if (angle !== null) aim = { x: Math.cos(angle), y: Math.sin(angle) };
+            }
             c.setPointerCapture(e.pointerId);
         };
 
@@ -372,6 +485,8 @@
                 let power = Math.min(10, d.power * .075);
                 cue.vx = d.ax * power;
                 cue.vy = d.ay * power;
+                roll={x:d.ax*power*selected.y*.8,y:d.ay*power*selected.y*.8};
+                sideSpin=power*selected.x;
             }
         };
 
