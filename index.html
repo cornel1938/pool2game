@@ -42,17 +42,72 @@ function step(){
  if(b.x<L+R){b.x=L+R;b.vx=Math.abs(b.vx)*.87;cushionSpin(b,1,0);}if(b.x>L+W-R){b.x=L+W-R;b.vx=-Math.abs(b.vx)*.87;cushionSpin(b,-1,0);}if(b.y<T+R){b.y=T+R;b.vy=Math.abs(b.vy)*.87;cushionSpin(b,0,1);}if(b.y>T+H-R){b.y=T+H-R;b.vy=-Math.abs(b.vy)*.87;cushionSpin(b,0,-1);}}
  for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){let a=balls[i],b=balls[j];if(!a.live||!b.live)continue;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d>0&&d<2*R){let nx=dx/d,ny=dy/d,o=(2*R-d)/2;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o;let v=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(v>0){v*=.98;a.vx-=v*nx;a.vy-=v*ny;b.vx+=v*nx;b.vy+=v*ny;if(a===cue||b===cue){const strength=Math.min(1,v/3);cue.vx+=roll.x*strength;cue.vy+=roll.y*strength;roll.x*=.25;roll.y*=.25;}}}}
 }
+// Cosmetic table rendering only. All physics coordinates remain unchanged.
+function drawTable(){
+ g.save();
+ g.beginPath();g.roundRect(1,1,998,534,25);g.clip();
+ const wood=g.createLinearGradient(0,0,0,536);
+ for(const [p,c] of [[0,'#392015'],[.025,'#9a6240'],[.065,'#55301d'],[.5,'#74452b'],[.935,'#55301d'],[.975,'#9a6240'],[1,'#392015']])wood.addColorStop(p,c);
+ g.fillStyle=wood;g.fillRect(0,0,1000,536);
+ // Fixed, deterministic grain; no random flicker during animation.
+ g.lineWidth=.7;
+ for(let i=0;i<100;i++){
+   let y=i*5.4;g.strokeStyle=i%3===0?'#e4ad7040':'#26120840';g.beginPath();g.moveTo(0,y);
+   for(let x=0;x<=1000;x+=20)g.lineTo(x,y+2*Math.sin(x*.018+i*1.7)+Math.sin(x*.041+i));g.stroke();
+ }
+ g.strokeStyle='#d09b65';g.lineWidth=2;g.beginPath();g.roundRect(5,5,990,526,21);g.stroke();
+ g.strokeStyle='#29170f';g.lineWidth=2;g.strokeRect(19,19,962,498);
+ // Cushion faces stop exactly at the original playing surface boundary.
+ g.fillStyle='#17472b';g.fillRect(21,21,958,494);
+ g.fillStyle='#28633c';g.fillRect(25,25,950,486);
+ const felt=g.createRadialGradient(500,268,20,500,268,530);felt.addColorStop(0,'#347e46');felt.addColorStop(1,'#226139');g.fillStyle=felt;g.fillRect(L,T,W,H);
+ g.strokeStyle='#123e26';g.lineWidth=2;g.strokeRect(L,T,W,H);
+ // Training reference lines and spots at the quarter points.
+ g.save();g.beginPath();g.rect(L,T,W,H);g.clip();g.strokeStyle='#d8e8c34d';g.lineWidth=1.4;
+ for(const x of [L+W/4,L+3*W/4]){g.beginPath();g.moveTo(x,T);g.lineTo(x,T+H);g.stroke();g.fillStyle='#d8e8c3b0';g.beginPath();g.arc(x,T+H/2,3.5,0,Math.PI*2);g.fill();}
+ g.restore();
+ // Diamond sights: seven intervals on long rails, three on short rails.
+ function diamond(x,y){g.fillStyle='#e9d9ae';g.strokeStyle='#4b2c1c';g.lineWidth=.8;g.beginPath();g.moveTo(x,y-4);g.lineTo(x+5,y);g.lineTo(x,y+4);g.lineTo(x-5,y);g.closePath();g.fill();g.stroke();}
+ for(let i=1;i<8;i++)if(i!==4){diamond(L+W*i/8,12);diamond(L+W*i/8,524);}
+ for(let i=1;i<4;i++){diamond(12,T+H*i/4);diamond(988,T+H*i/4);}
+ // Leather collars and dark pocket wells at unchanged centers and radii.
+ for(const [x,y] of pockets){
+   const rim=g.createRadialGradient(x,y,25,x,y,34);rim.addColorStop(0,'#0d0b09');rim.addColorStop(.65,'#30241d');rim.addColorStop(1,'#70513b');
+   g.fillStyle=rim;g.beginPath();g.arc(x,y,34,0,Math.PI*2);g.fill();
+   g.strokeStyle='#201710';g.lineWidth=1.5;g.stroke();
+   const well=g.createRadialGradient(x-5,y-5,2,x,y,29);well.addColorStop(0,'#020303');well.addColorStop(.8,'#080909');well.addColorStop(1,'#20201c');g.fillStyle=well;g.beginPath();g.arc(x,y,29,0,Math.PI*2);g.fill();
+ }
+ g.restore();
+}
 function draw(){
  g.save();if(!landscape){g.translate(536,0);g.rotate(Math.PI/2);}
- let wood=g.createLinearGradient(0,0,0,536);wood.addColorStop(0,'#321914');wood.addColorStop(.06,'#85513b');wood.addColorStop(.12,'#42231b');wood.addColorStop(.88,'#42231b');wood.addColorStop(.94,'#85513b');wood.addColorStop(1,'#321914');g.fillStyle=wood;g.beginPath();g.roundRect(1,1,998,534,30);g.fill();g.strokeStyle='#a27857';g.lineWidth=2;g.stroke();g.fillStyle='#345320';g.fillRect(20,20,960,496);let felt=g.createRadialGradient(500,268,30,500,268,530);felt.addColorStop(0,'#65972a');felt.addColorStop(1,'#274b16');g.fillStyle=felt;g.fillRect(L,T,W,H);g.strokeStyle='#789b43';g.lineWidth=3;g.strokeRect(L,T,W,H);
- for(let [x,y] of pockets){let rim=g.createRadialGradient(x,y,20,x,y,34);rim.addColorStop(0,'#242424');rim.addColorStop(1,'#909090');g.fillStyle=rim;g.beginPath();g.arc(x,y,34,0,7);g.fill();g.fillStyle='#080909';g.beginPath();g.arc(x,y,29,0,7);g.fill();}
+ drawTable();
  if(cue.live&&stopped()&&!advance)drawCue();
  for(let b of balls){if(!b.live)continue;let col=b.n?colors[(b.n-1)%8]:'#fff';let gr=g.createRadialGradient(b.x-4,b.y-4,1,b.x,b.y,R);gr.addColorStop(0,'#fff');gr.addColorStop(.45,col);gr.addColorStop(1,b.n?'#171d20':'#aaa');g.save();g.shadowColor='#0009';g.shadowBlur=7;g.shadowOffsetX=3;g.shadowOffsetY=3;g.fillStyle=gr;g.beginPath();g.arc(b.x,b.y,R,0,7);g.fill();g.restore();}g.restore();
 }
 function drawCue(){
  let d=drag?Math.min(135,drag.power):0;g.save();g.translate(cue.x,cue.y);g.rotate(Math.atan2(aim.y,aim.x));g.setLineDash([2,10]);g.lineCap='round';g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.65)';let len=1000,target=null;
  for(let b of balls){if(b===cue||!b.live)continue;let dx=b.x-cue.x,dy=b.y-cue.y,along=dx*aim.x+dy*aim.y,side=dx*aim.y-dy*aim.x;if(along>0&&Math.abs(side)<2*R){const hit=Math.max(0,along-Math.sqrt(4*R*R-side*side));if(hit<len){len=hit;target=b;}}}
- let tx=aim.x>0?(L+W-R-cue.x)/aim.x:aim.x<0?(L+R-cue.x)/aim.x:Infinity,ty=aim.y>0?(T+H-R-cue.y)/aim.y:aim.y<0?(T+R-cue.y)/aim.y:Infinity;if(Math.min(tx,ty)<len)target=null;len=Math.min(len,tx,ty);g.beginPath();g.moveTo(15,0);g.lineTo(Math.max(15,len),0);g.stroke();g.setLineDash([]);let tip=-R-8-d*.75;let shaft=g.createLinearGradient(0,-5,0,5);shaft.addColorStop(0,'#815121');shaft.addColorStop(.45,'#ffe0a1');shaft.addColorStop(1,'#9c6229');g.fillStyle=shaft;g.beginPath();g.moveTo(tip,-2.5);g.lineTo(tip-205,-6);g.lineTo(tip-205,6);g.lineTo(tip,2.5);g.closePath();g.fill();g.restore();
+ let tx=aim.x>0?(L+W-R-cue.x)/aim.x:aim.x<0?(L+R-cue.x)/aim.x:Infinity,ty=aim.y>0?(T+H-R-cue.y)/aim.y:aim.y<0?(T+R-cue.y)/aim.y:Infinity;if(Math.min(tx,ty)<len)target=null;len=Math.min(len,tx,ty);g.beginPath();g.moveTo(15,0);g.lineTo(Math.max(15,len),0);g.stroke();g.setLineDash([]);let tip=-R-8-d*.75;// Decorative cue segments; preserve the original 205-unit length and taper.
+ function segment(start,end,colors){
+  const r1=2.5+3.5*start/205,r2=2.5+3.5*end/205;
+  const shade=g.createLinearGradient(0,-r2,0,r2);
+  colors.forEach((color,i)=>shade.addColorStop(i/(colors.length-1),color));
+  g.fillStyle=shade;g.beginPath();g.moveTo(tip-start,-r1);g.lineTo(tip-end,-r2);g.lineTo(tip-end,r2);g.lineTo(tip-start,r1);g.closePath();g.fill();
+ }
+ segment(0,3,['#243d58','#7195bb','#263e56']);
+ segment(3,12,['#a8a59b','#fffdf0','#b9b6a8']);
+ segment(12,112,['#9d6935','#ffe5b2','#c28d50']);
+ segment(112,116,['#333','#e5d4a6','#333']);
+ segment(116,139,['#42200e','#b87942','#51270f']);
+ segment(139,142,['#73613d','#f0d9a1','#73613d']);
+ segment(142,181,['#15191a','#52585a','#171a1b']);
+ g.save();g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=.65;
+ for(let k=144;k<181;k+=2.5){let r=2.5+3.5*k/205;g.beginPath();g.moveTo(tip-k,-r+.5);g.lineTo(tip-k-1,r-.5);g.stroke();}g.restore();
+ segment(181,184,['#73613d','#f0d9a1','#73613d']);
+ segment(184,200,['#42200e','#b87942','#51270f']);
+ segment(200,205,['#171717','#555','#171717']);
+ g.restore();
  if(target){const dx=target.x-(cue.x+len*aim.x),dy=target.y-(cue.y+len*aim.y),mag=Math.hypot(dx,dy);if(mag>0){const nx=dx/mag,ny=dy/mag,guide=144;g.save();g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=2;g.lineCap='round';g.setLineDash([2,10]);g.beginPath();g.moveTo(target.x+nx*(R+3),target.y+ny*(R+3));g.lineTo(target.x+nx*(R+3+guide),target.y+ny*(R+3+guide));g.stroke();g.restore();}}
 }
 let last=0,acc=0;function loop(t){acc+=Math.min(50,t-last||0);last=t;while(acc>=1000/120){step();acc-=1000/120;}if(stopped()&&!cue.live)respot();draw();requestAnimationFrame(loop);}
