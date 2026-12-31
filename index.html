@@ -6,9 +6,16 @@
 @media(max-width:360px){#game{gap:3px}#english{width:80px}#spin{width:76px;height:76px}#c{width:min(calc(99vw - 83px),calc((100dvh - 4px)*.536))}}
 /* Landscape uses the same table coordinates, without rotating the drawing. */
 @media(orientation:landscape){#c{width:min(calc(99vw - 116px),calc((100dvh - 4px)*1000/536))}#spin{width:min(100px,35dvh);height:auto}}
+#game{position:relative;width:max-content;max-width:100%;gap:0}#c{width:min(99vw,calc((100dvh - 4px)*.536))}#english{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);width:auto;padding:10px 18px;background:#202322ed;border:1px solid #eadbc0;border-radius:12px;pointer-events:none}#english[hidden]{display:none}#spin{width:min(52vw,45dvh,260px);height:auto;pointer-events:auto}#english button{pointer-events:auto}#englishToggle{position:absolute;z-index:3;bottom:0;left:50%;transform:translateX(-50%);font-size:clamp(8px,1.5dvh,13px);padding:1px 8px;border-radius:3px;line-height:1.1} @media(orientation:landscape){#c{width:min(99vw,calc((100dvh - 4px)*1000/536))}#englishToggle{left:65%}}
+
+/* Place the control on a clear section of the wooden long rail in either orientation. */
+#englishToggle{bottom:auto;top:35%;left:1.8%;transform:translate(-50%,-50%) rotate(-90deg);font:bold clamp(10px,2.5vw,15px) Arial,sans-serif;padding:2px 9px;background:linear-gradient(#f5dfad,#bd9357);color:#302013;border:1px solid #50321d;box-shadow:0 1px 3px #0008;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+#englishToggle::after{content:'';position:absolute;inset:-10px -5px}
+#englishToggle[aria-expanded="true"]{background:#fff0c5;box-shadow:0 0 5px #fff8}
+@media(orientation:landscape){#englishToggle{top:2.1%;left:35%;transform:translate(-50%,-50%);font-size:clamp(10px,2.4dvh,15px)}}
 </style></head><body>
 <header hidden><button id="back" aria-label="Previous level">−</button><b id="level">Level 1</b><button id="reset">Restart</button></header>
-<div id="game"><canvas id="c" width="536" height="1000" aria-label="Pool table"></canvas><aside id="english"><b>English</b><div>Follow</div><canvas id="spin" width="120" height="120" aria-label="Select cue tip contact point"></canvas><div>Draw</div><p id="spinLabel">Center</p><button id="centerSpin">Center</button></aside></div><p id="hint" hidden>Slide to aim. Pull the cue back and release.</p>
+<div id="game"><canvas id="c" width="536" height="1000" aria-label="Pool table"></canvas><button id="englishToggle" aria-expanded="false" aria-controls="english" aria-label="Spin: select cue ball English">SPIN</button><aside id="english" hidden><b>Cue ball spin</b><div>Follow</div><canvas id="spin" width="120" height="120" aria-label="Select cue tip contact point"></canvas><div>Draw</div><p id="spinLabel">Center</p><button id="centerSpin">Center</button></aside></div><p id="hint" hidden>Slide to aim. Pull the cue back and release.</p>
 <script>
 const c=document.querySelector('#c'),g=c.getContext('2d');
 const R=14,L=36,T=36,W=928,H=464;
@@ -25,14 +32,18 @@ function updateOrientation(){
  c.width=landscape?1000:536;c.height=landscape?536:1000;
 }
 orientation.addEventListener('change',updateOrientation);updateOrientation();
+const panel=document.querySelector('#english'),toggle=document.querySelector('#englishToggle');
+function showEnglish(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}
+toggle.onpointerdown=e=>e.stopPropagation();
+toggle.onclick=()=>{if(stopped()&&!drag&&cue.live&&!advance)showEnglish(panel.hidden);};
 function drawSpin(){
  sg.clearRect(0,0,120,120);const gr=sg.createRadialGradient(43,38,3,60,60,56);gr.addColorStop(0,'#fff');gr.addColorStop(1,'#aaa');sg.fillStyle=gr;sg.beginPath();sg.arc(60,60,56,0,Math.PI*2);sg.fill();sg.strokeStyle='#888';sg.setLineDash([3,3]);sg.beginPath();sg.moveTo(8,60);sg.lineTo(112,60);sg.moveTo(60,8);sg.lineTo(60,112);sg.stroke();sg.setLineDash([]);sg.strokeStyle='#888';sg.beginPath();sg.arc(60,60,40,0,Math.PI*2);sg.stroke();sg.fillStyle='#b52222';sg.beginPath();sg.arc(60+selected.x*56,60-selected.y*56,5,0,Math.PI*2);sg.fill();const labels=[];if(Math.abs(selected.y)>.04)labels.push(selected.y>0?'Follow':'Draw');if(Math.abs(selected.x)>.04)labels.push(selected.x>0?'Right':'Left');document.querySelector('#spinLabel').textContent=labels.join(' + ')||'Center';
 }
 function selectSpin(e){if(!stopped()||drag)return;const r=spinCanvas.getBoundingClientRect();let x=((e.clientX-r.left)/r.width*120-60)/56,y=(60-(e.clientY-r.top)/r.height*120)/56;const scale=Math.max(1,Math.hypot(x,y)/.7);selected={x:x/scale,y:y/scale};drawSpin();}
-spinCanvas.onpointerdown=e=>{e.preventDefault();spinCanvas.setPointerCapture(e.pointerId);selectSpin(e);};spinCanvas.onpointermove=e=>{if(spinCanvas.hasPointerCapture(e.pointerId))selectSpin(e);};document.querySelector('#centerSpin').onclick=()=>{selected={x:0,y:0};drawSpin();};
+spinCanvas.onpointerdown=e=>{if(!stopped()||drag||panel.hidden||!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();e.stopPropagation();spinCanvas.setPointerCapture(e.pointerId);selectSpin(e);};spinCanvas.onpointermove=e=>{if(spinCanvas.hasPointerCapture(e.pointerId))selectSpin(e);};spinCanvas.onpointerup=e=>{if(!spinCanvas.hasPointerCapture(e.pointerId))return;e.preventDefault();e.stopPropagation();selectSpin(e);spinCanvas.releasePointerCapture(e.pointerId);showEnglish(false);};document.querySelector('#centerSpin').onclick=()=>{selected={x:0,y:0};drawSpin();showEnglish(false);};
 function cushionSpin(b,nx,ny){if(b!==cue)return;const kick=sideSpin*.20;b.vx+=-ny*kick;b.vy+=nx*kick;sideSpin*=.65;roll.x*=.65;roll.y*=.65;}
 function ball(x,y,n){return{x,y,vx:0,vy:0,n,live:true};}
-function reset(){drag=null;roll={x:0,y:0};sideSpin=0;selected={x:0,y:0};drawSpin();advance=0;aim={x:1,y:0};cue=ball(270,268,0);balls=[cue,ball(700,268,3),ball(790,310,2),ball(850,210,1)];}
+function reset(){showEnglish(false);drag=null;roll={x:0,y:0};sideSpin=0;selected={x:0,y:0};drawSpin();advance=0;aim={x:1,y:0};cue=ball(270,268,0);balls=[cue,ball(700,268,3),ball(790,310,2),ball(850,210,1)];}
 function stopped(){return balls.every(b=>!b.live||Math.hypot(b.vx,b.vy)<.01);}
 function respot(){for(let x=270;x<L+W-30;x+=25){if(balls.every(b=>b===cue||!b.live||Math.hypot(b.x-x,b.y-268)>2*R+2)){Object.assign(cue,{x,y:268,vx:0,vy:0,live:true});return;}}}
 function step(){
@@ -88,26 +99,7 @@ function draw(){
 function drawCue(){
  let d=drag?Math.min(135,drag.power):0;g.save();g.translate(cue.x,cue.y);g.rotate(Math.atan2(aim.y,aim.x));g.setLineDash([2,10]);g.lineCap='round';g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.65)';let len=1000,target=null;
  for(let b of balls){if(b===cue||!b.live)continue;let dx=b.x-cue.x,dy=b.y-cue.y,along=dx*aim.x+dy*aim.y,side=dx*aim.y-dy*aim.x;if(along>0&&Math.abs(side)<2*R){const hit=Math.max(0,along-Math.sqrt(4*R*R-side*side));if(hit<len){len=hit;target=b;}}}
- let tx=aim.x>0?(L+W-R-cue.x)/aim.x:aim.x<0?(L+R-cue.x)/aim.x:Infinity,ty=aim.y>0?(T+H-R-cue.y)/aim.y:aim.y<0?(T+R-cue.y)/aim.y:Infinity;if(Math.min(tx,ty)<len)target=null;len=Math.min(len,tx,ty);g.beginPath();g.moveTo(15,0);g.lineTo(Math.max(15,len),0);g.stroke();g.setLineDash([]);let tip=-R-8-d*.75;// Decorative cue segments; preserve the original 205-unit length and taper.
- function segment(start,end,colors){
-  const r1=2.5+3.5*start/205,r2=2.5+3.5*end/205;
-  const shade=g.createLinearGradient(0,-r2,0,r2);
-  colors.forEach((color,i)=>shade.addColorStop(i/(colors.length-1),color));
-  g.fillStyle=shade;g.beginPath();g.moveTo(tip-start,-r1);g.lineTo(tip-end,-r2);g.lineTo(tip-end,r2);g.lineTo(tip-start,r1);g.closePath();g.fill();
- }
- segment(0,3,['#243d58','#7195bb','#263e56']);
- segment(3,12,['#a8a59b','#fffdf0','#b9b6a8']);
- segment(12,112,['#9d6935','#ffe5b2','#c28d50']);
- segment(112,116,['#333','#e5d4a6','#333']);
- segment(116,139,['#42200e','#b87942','#51270f']);
- segment(139,142,['#73613d','#f0d9a1','#73613d']);
- segment(142,181,['#15191a','#52585a','#171a1b']);
- g.save();g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=.65;
- for(let k=144;k<181;k+=2.5){let r=2.5+3.5*k/205;g.beginPath();g.moveTo(tip-k,-r+.5);g.lineTo(tip-k-1,r-.5);g.stroke();}g.restore();
- segment(181,184,['#73613d','#f0d9a1','#73613d']);
- segment(184,200,['#42200e','#b87942','#51270f']);
- segment(200,205,['#171717','#555','#171717']);
- g.restore();
+ let tx=aim.x>0?(L+W-R-cue.x)/aim.x:aim.x<0?(L+R-cue.x)/aim.x:Infinity,ty=aim.y>0?(T+H-R-cue.y)/aim.y:aim.y<0?(T+R-cue.y)/aim.y:Infinity;if(Math.min(tx,ty)<len)target=null;len=Math.min(len,tx,ty);g.beginPath();g.moveTo(15,0);g.lineTo(Math.max(15,len),0);g.stroke();g.setLineDash([]);let tip=-R-8-d*.75;let shaft=g.createLinearGradient(0,-5,0,5);shaft.addColorStop(0,'#815121');shaft.addColorStop(.45,'#ffe0a1');shaft.addColorStop(1,'#9c6229');g.fillStyle=shaft;g.beginPath();g.moveTo(tip,-2.5);g.lineTo(tip-205,-6);g.lineTo(tip-205,6);g.lineTo(tip,2.5);g.closePath();g.fill();g.restore();
  if(target){const dx=target.x-(cue.x+len*aim.x),dy=target.y-(cue.y+len*aim.y),mag=Math.hypot(dx,dy);if(mag>0){const nx=dx/mag,ny=dy/mag,guide=144;g.save();g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=2;g.lineCap='round';g.setLineDash([2,10]);g.beginPath();g.moveTo(target.x+nx*(R+3),target.y+ny*(R+3));g.lineTo(target.x+nx*(R+3+guide),target.y+ny*(R+3+guide));g.stroke();g.restore();}}
 }
 let last=0,acc=0;function loop(t){acc+=Math.min(50,t-last||0);last=t;while(acc>=1000/120){step();acc-=1000/120;}if(stopped()&&!cue.live)respot();draw();requestAnimationFrame(loop);}
@@ -117,7 +109,7 @@ function pointerAngle(p,direction){const dx=p.x-cue.x,dy=p.y-cue.y;return Math.h
 function aimedAtBall(angle){const ax=Math.cos(angle),ay=Math.sin(angle);const tx=ax>0?(L+W-R-cue.x)/ax:ax<0?(L+R-cue.x)/ax:Infinity,ty=ay>0?(T+H-R-cue.y)/ay:ay<0?(T+R-cue.y)/ay:Infinity;return balls.some(b=>{if(b===cue||!b.live)return false;const dx=b.x-cue.x,dy=b.y-cue.y,along=dx*ax+dy*ay,side=dx*ay-dy*ax;return along>0&&Math.abs(side)<2*R&&along-Math.sqrt(4*R*R-side*side)<=Math.min(tx,ty);});}
 function setAim(p,direction=1){const angle=pointerAngle(p,direction);if(angle===null){drag.lastAngle=null;return;}if(drag.lastAngle===null){drag.lastAngle=angle;return;}const delta=Math.atan2(Math.sin(angle-drag.lastAngle),Math.cos(angle-drag.lastAngle));drag.lastAngle=angle;let current=Math.atan2(aim.y,aim.x);const count=Math.max(1,Math.ceil(Math.abs(delta)/.002)),increment=delta/count;for(let i=0;i<count;i++)current+=increment*(aimedAtBall(current)?.1:1);aim={x:Math.cos(current),y:Math.sin(current)};}
 function cueHit(p){let dx=p.x-cue.x,dy=p.y-cue.y,back=-(dx*aim.x+dy*aim.y),side=Math.abs(dx*aim.y-dy*aim.x);return back>10&&back<255&&side<42;}
-c.onpointerdown=e=>{if(drag||!stopped()||!cue.live||advance)return;if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();let p=pos(e),stick=cueHit(p);drag={id:e.pointerId,mode:stick?'pending':'aim',start:p,power:0,ax:aim.x,ay:aim.y,direction:stick?-1:1,lastAngle:pointerAngle(p,stick?-1:1)};if(!stick&&!aimedAtBall(Math.atan2(aim.y,aim.x))){const angle=drag.lastAngle;if(angle!==null)aim={x:Math.cos(angle),y:Math.sin(angle)};}c.setPointerCapture(e.pointerId);};
+c.onpointerdown=e=>{if(drag||!stopped()||!cue.live||advance)return;if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();let p=pos(e),stick=cueHit(p);if(!panel.hidden){if(!stick)return;showEnglish(false);}drag={id:e.pointerId,mode:stick?'pending':'aim',start:p,power:0,ax:aim.x,ay:aim.y,direction:stick?-1:1,lastAngle:pointerAngle(p,stick?-1:1)};if(!stick&&!aimedAtBall(Math.atan2(aim.y,aim.x))){const angle=drag.lastAngle;if(angle!==null)aim={x:Math.cos(angle),y:Math.sin(angle)};}c.setPointerCapture(e.pointerId);};
 c.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;e.preventDefault();let p=pos(e),dx=p.x-drag.start.x,dy=p.y-drag.start.y,back=-(dx*drag.ax+dy*drag.ay),side=Math.abs(dx*drag.ay-dy*drag.ax);if(drag.mode==='pending'){if(Math.hypot(dx,dy)<12)return;if(back>0&&back>=side*.75)drag.mode='shoot';else drag.mode='aim';}if(drag.mode==='aim')setAim(p,drag.direction);else if(drag.mode==='shoot')drag.power=Math.max(0,Math.min(135,back));};
 c.onpointerup=e=>{if(!drag||drag.id!==e.pointerId)return;c.onpointermove(e);let d=drag;drag=null;if(d.mode==='shoot'&&d.power>5&&stopped()){let power=Math.min(10,d.power*.075);cue.vx=d.ax*power;cue.vy=d.ay*power;roll={x:d.ax*power*selected.y*.8,y:d.ay*power*selected.y*.8};sideSpin=power*selected.x;}};
 c.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null;};c.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null;};document.querySelector('#reset').onclick=reset;document.querySelector('#back').onclick=()=>{level=Math.max(1,level-1);reset();};reset();requestAnimationFrame(loop);
