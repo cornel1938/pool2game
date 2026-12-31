@@ -109,7 +109,20 @@ let last=0,acc=0;function loop(t){acc+=Math.min(50,t-last||0);last=t;while(acc>=
 // Invert the active display transform for mouse and touch input.
 function pos(e){let r=c.getBoundingClientRect();if(landscape)return{x:(e.clientX-r.left)*1000/r.width,y:(e.clientY-r.top)*536/r.height};return{x:(e.clientY-r.top)*1000/r.height,y:536-(e.clientX-r.left)*536/r.width};}
 function pointerAngle(p,direction){const dx=p.x-cue.x,dy=p.y-cue.y;return Math.hypot(dx,dy)>R+4?Math.atan2(direction*dy,direction*dx):null;}
-function aimedAtBall(angle){const ax=Math.cos(angle),ay=Math.sin(angle);const tx=ax>0?(L+W-R-cue.x)/ax:ax<0?(L+R-cue.x)/ax:Infinity,ty=ay>0?(T+H-R-cue.y)/ay:ay<0?(T+R-cue.y)/ay:Infinity;return balls.some(b=>{if(b===cue||!b.live)return false;const dx=b.x-cue.x,dy=b.y-cue.y,along=dx*ax+dy*ay,side=dx*ay-dy*ax;return along>0&&Math.abs(side)<2*R&&along-Math.sqrt(4*R*R-side*side)<=Math.min(tx,ty);});}
+function aimedAtBall(angle){
+ const ax=Math.cos(angle),ay=Math.sin(angle);
+ const tx=ax>0?(L+W-R-cue.x)/ax:ax<0?(L+R-cue.x)/ax:Infinity,ty=ay>0?(T+H-R-cue.y)/ay:ay<0?(T+R-cue.y)/ay:Infinity;
+ let next=null,first=null,nearest=Math.min(tx,ty);
+ for(const b of balls){
+  if(b===cue||!b.live)continue;
+  if(opening ? b.n===1 : (!next||b.n<next.n))next=b;
+  const dx=b.x-cue.x,dy=b.y-cue.y,along=dx*ax+dy*ay,side=dx*ay-dy*ax;
+  if(along<=0||Math.abs(side)>=2*R)continue;
+  const hit=Math.max(0,along-Math.sqrt(4*R*R-side*side));
+  if(hit<nearest){nearest=hit;first=b;}
+ }
+ return next!==null&&first===next;
+}
 function setAim(p,direction=1){const angle=pointerAngle(p,direction);if(angle===null){drag.lastAngle=null;return;}if(drag.lastAngle===null){drag.lastAngle=angle;return;}const delta=Math.atan2(Math.sin(angle-drag.lastAngle),Math.cos(angle-drag.lastAngle));drag.lastAngle=angle;let current=Math.atan2(aim.y,aim.x);const count=Math.max(1,Math.ceil(Math.abs(delta)/.002)),increment=delta/count;for(let i=0;i<count;i++)current+=increment*(aimedAtBall(current)?.1:1);aim={x:Math.cos(current),y:Math.sin(current)};}
 function cueHit(p){let dx=p.x-cue.x,dy=p.y-cue.y,back=-(dx*aim.x+dy*aim.y),side=Math.abs(dx*aim.y-dy*aim.x);return back>10&&back<255&&side<42;}
 c.onpointerdown=e=>{if(drag||!stopped()||!cue.live||advance)return;if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();let p=pos(e),stick=cueHit(p);if(!panel.hidden){if(!stick)return;showEnglish(false);}if(placement&&Math.hypot(p.x-cue.x,p.y-cue.y)<=R+7){drag={id:e.pointerId,mode:'place',start:p,power:0,ax:aim.x,ay:aim.y};c.setPointerCapture(e.pointerId);return;}drag={id:e.pointerId,mode:stick?'pending':'aim',start:p,power:0,ax:aim.x,ay:aim.y,direction:stick?-1:1,lastAngle:pointerAngle(p,stick?-1:1)};if(!stick&&!aimedAtBall(Math.atan2(aim.y,aim.x))){const angle=drag.lastAngle;if(angle!==null)aim={x:Math.cos(angle),y:Math.sin(angle)};}c.setPointerCapture(e.pointerId);};
